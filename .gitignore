@@ -1,0 +1,12 @@
+# Secrets: only .env.example is committed
+.env
+
+# C++ build output
+build/
+*.o
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

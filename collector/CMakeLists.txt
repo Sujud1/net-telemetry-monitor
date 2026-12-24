@@ -6,10 +6,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 add_compile_options(-Wall -Wextra)
 
-# The parser is its own library, so the tests can link it without the file
-# reading and HTTP code.
+# Pure logic without file, network or clock access, so the tests can control
+# every input.
 add_library(net_dev_parser STATIC src/net_dev_parser.cpp)
 target_include_directories(net_dev_parser PUBLIC src)
+
+add_library(probe_logic STATIC
+    src/histogram.cpp
+    src/probe_tracker.cpp
+    src/targets.cpp
+)
+target_include_directories(probe_logic PUBLIC src)
 
 add_executable(collector
     src/main.cpp
@@ -20,6 +27,13 @@ add_executable(collector
 target_link_libraries(collector PRIVATE net_dev_parser)
 
 enable_testing()
-add_executable(net_dev_parser_test tests/net_dev_parser_test.cpp)
-target_link_libraries(net_dev_parser_test PRIVATE net_dev_parser)
-add_test(NAME net_dev_parser COMMAND net_dev_parser_test)
+function(add_unit_test name library)
+    add_executable(${name}_test tests/${name}_test.cpp)
+    target_link_libraries(${name}_test PRIVATE ${library})
+    add_test(NAME ${name} COMMAND ${name}_test)
+endfunction()
+
+add_unit_test(net_dev_parser net_dev_parser)
+add_unit_test(histogram probe_logic)
+add_unit_test(probe_tracker probe_logic)
+add_unit_test(targets probe_logic)

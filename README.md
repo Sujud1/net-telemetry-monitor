@@ -126,6 +126,21 @@ docker compose start lab
 Restarting the container also removes the fault. The Compose network uses the fixed subnet
 `172.28.5.0/24`, so that `lab` always has the same address.
 
+## Known limitations
+
+- **The clock in Docker Desktop can run slow.** On the Windows PC used for development, the
+  clock of Docker's Linux VM counted 81.3 seconds in 90.1 real seconds, about 10% too few.
+  Windows itself matched an internet time server. The cause is not known, and a full restart
+  of Docker Desktop and WSL has not been tested yet. The collector measures time with that
+  clock, so on this PC:
+  - Pings go out about every 1.1 seconds instead of every second.
+  - Latencies read about 10% too low: a real 20 ms shows as about 18 ms.
+  - Packet loss percentages are not affected, because they compare counts.
+  - Times such as "seconds to detect a fault" must be measured with a clock outside Docker.
+
+  To check your own PC, run `docker compose exec lab cat /proc/uptime` twice, about 60 seconds
+  apart by a real clock. The first number should grow by the same amount.
+
 ## License
 
 [MIT](LICENSE)

@@ -1,5 +1,7 @@
 # net-telemetry-monitor
 
+[![CI](https://github.com/Sujud1/net-telemetry-monitor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Sujud1/net-telemetry-monitor/actions/workflows/ci.yml)
+
 A small network monitoring system. A C++17 collector pings a list of targets and measures latency,
 packet loss and network traffic; Prometheus stores the results, Grafana shows them live, and
 Alertmanager sends an email when something breaks. It also includes a container that you can break
@@ -16,7 +18,7 @@ You need Git and Docker with Docker Compose. The first start downloads about 820
 1. Clone the repository and go into its folder:
 
    ```
-   git clone <address of this repository>
+   git clone https://github.com/Sujud1/net-telemetry-monitor.git
    cd net-telemetry-monitor
    ```
 

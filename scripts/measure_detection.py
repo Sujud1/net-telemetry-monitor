@@ -164,6 +164,9 @@ def report(results, planned):
 
 def watch(minutes):
     """Reports every alert that becomes pending or firing while there is no fault."""
+    # Otherwise an alert left over from an earlier fault counts as a false alarm
+    print("waiting for a minute without lost pings", flush=True)
+    wait_until_clean()
     print(f"watching all alerts for {minutes:g} minutes", flush=True)
     start = time.perf_counter()
     before, seen, failed_checks = {}, {"pending": 0, "firing": 0}, 0

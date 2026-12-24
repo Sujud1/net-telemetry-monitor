@@ -226,6 +226,9 @@ Restarting the container also removes the fault. The Compose network uses the fi
   - Latencies read 8% to 10% too low: a real 20 ms shows as about 18 ms.
   - Packet loss percentages are not affected, because they compare counts.
   - Times such as "seconds to detect a fault" must be measured with a clock outside Docker.
+  - The clock is corrected by jumping about 3 seconds forward every 33 seconds, which can make
+    Prometheus skip a rule check. In 2 of the 10 detection runs this cut the 10-second wait to
+    about 5 real seconds, so those alerts fired about 5 seconds early.
 
   To check your own PC, run `docker compose exec lab cat /proc/uptime` twice, about 60 seconds
   apart by a real clock. The first number should grow by the same amount.

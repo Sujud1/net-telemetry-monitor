@@ -1,37 +1,100 @@
 # net-telemetry-monitor
 
-A network monitoring project. A C++17 collector pings a list of targets and reads interface
-traffic counters from `/proc/net/dev`. Prometheus stores the results and
-checks alert rules, Alertmanager sends emails, and Grafana shows the results on a dashboard.
-
-> **Important: the collector sees the container's network interfaces, not the Windows
-> host's.** It runs in a Linux container with its own network, so `eth0` is the
-> container's virtual interface. Its counters show only traffic to and from the collector
-> container. They do not show your PC's Wi-Fi or Ethernet traffic, or that of other
-> containers.
-
-## Run it
-
-Requires Docker with Docker Compose.
-
-1. Copy `.env.example` to `.env` and set your own Grafana password.
-2. Run `docker compose up -d --build`. The first build downloads about 120 MB of compiler
-   packages, in addition to the other images.
-3. Open Grafana at http://localhost:3000 (user `admin`), Prometheus at http://localhost:9090
-   or the raw metrics at http://localhost:9200/metrics. Alert emails arrive in a local test
-   inbox at http://localhost:8025.
-
-Stop it with `docker compose down`.
-
-## Dashboard
-
-Open http://localhost:3000/d/net-telemetry. Grafana loads the dashboard from
-`grafana/dashboards/net-telemetry.json`, so there is nothing to set up by hand. To change it,
-edit that file: Grafana picks up the change within about 15 seconds.
+A small network monitoring system. A C++17 collector pings a list of targets and measures latency,
+packet loss and network traffic; Prometheus stores the results, Grafana shows them live, and
+Alertmanager sends an email when something breaks. It also includes a container that you can break
+on purpose, to measure how fast a fault is detected.
 
 ![Dashboard during a fault on the lab target](docs/dashboard.png)
 
 *A fault on `lab`: 100 ms of delay and 20% packet loss. The tile shows 34.7% because one minute is only about 50 pings; over the whole fault, loss was 20.3%.*
+
+## Quick start
+
+You need Git and Docker with Docker Compose. The first start downloads about 820 MB.
+
+1. Clone the repository and go into its folder:
+
+   ```
+   git clone <address of this repository>
+   cd net-telemetry-monitor
+   ```
+
+2. Copy the settings file, then open `.env` and replace `change-me` with your own Grafana password:
+
+   ```
+   cp .env.example .env
+   ```
+
+3. Build and start everything:
+
+   ```
+   docker compose up -d --build
+   ```
+
+4. Open the dashboard at http://localhost:3000/d/net-telemetry. The user is `admin`, and the
+   password is the one from `.env`. The graphs need about a minute to fill.
+
+| Page | Address |
+|---|---|
+| Grafana dashboard | http://localhost:3000/d/net-telemetry |
+| Alert emails (local test inbox) | http://localhost:8025 |
+| Prometheus alerts | http://localhost:9090/alerts |
+| Raw metrics | http://localhost:9200/metrics |
+
+All ports are open to your own computer only. Stop everything with `docker compose down`. Add `-v`
+to also delete the stored data.
+
+## Measured results
+
+I added 20% packet loss to `lab` 10 times, each time at a random moment, and measured the time
+until the alert fired:
+
+| Result | Value |
+|---|---|
+| Faults detected | 10 of 10 |
+| Median time to detect | **37.6 s** |
+| Fastest and slowest | 20.8 s and 44.4 s |
+| False alarms in 15 minutes without a fault | 0 |
+
+All runs, in order: 42.1, 33.0, 44.4, 36.7, 39.6, 32.0, 20.8, 37.1, 38.0 and 39.7 seconds.
+
+Most of the time goes to losing enough pings to pass 5% of the 1-minute window (about 3 pings,
+each counted as lost after 2 seconds). The rest is the wait for the next 5-second scrape and rule
+check, plus the 10-second wait that prevents false alarms. Times use the Windows clock, because
+the clock in Docker is slow (see [Known limitations](#known-limitations)).
+
+To repeat this with Python 3 while the project is running:
+
+```
+python scripts/measure_detection.py --runs 10             # takes about 27 minutes
+python scripts/measure_detection.py --watch-minutes 15    # no fault, count false alarms
+```
+
+The script removes the fault even if it crashes or you press Ctrl+C. A run without an alert
+within 2 minutes counts as "not detected".
+
+## Break the network on purpose
+
+`lab` is a small container that exists only to be broken. These commands affect its network
+and nothing else:
+
+```
+docker compose exec lab tc qdisc add dev eth0 root netem delay 100ms      # slow
+docker compose exec lab tc qdisc replace dev eth0 root netem loss 20%     # lossy
+docker compose exec lab tc qdisc del dev eth0 root                        # back to normal
+docker compose stop lab                                                   # unreachable
+docker compose start lab
+```
+
+Restarting the container also removes the fault. The Compose network uses the fixed subnet
+`172.28.5.0/24`, so that `lab` always has the same address.
+
+## Dashboard
+
+Grafana loads the dashboard from
+`grafana/dashboards/net-telemetry.json`, so there is nothing to set up by hand. To change it,
+edit that file: Grafana picks up the change within about 15 seconds.
 
 | Color | Packet loss | Median latency |
 |---|---|---|
@@ -86,7 +149,7 @@ problem, the value and the start time. To avoid many emails for one problem:
   targets. If some of them recover earlier, an update is sent.
 - While a target is unreachable, its packet loss alert is hidden.
 - Alertmanager waits 30 seconds for related alerts before the first email, and checks for changes
-  once a minute. The detection times below do not include this wait.
+  once a minute. The measured times above do not include this wait.
 - While a problem continues, there is one reminder every 24 hours.
 
 To see both emails, add a fault, wait about 90 seconds, remove it, and wait about 2 minutes:
@@ -104,9 +167,7 @@ docker compose exec lab tc qdisc del dev eth0 root
 
 *The inbox after four test problems: each one sent one FIRING and one RESOLVED email.*
 
-"Fired at" is when the alert fired, in UTC, which is later than the start of the fault. If the
-collector stops while another alert is active, that alert is also reported as resolved, because
-there is no more data about it. `CollectorDown` then fires.
+"Fired at" is when the alert fired, in UTC, which is later than the start of the fault.
 
 **To use a real email address**, set these in `.env`, then run `docker compose up -d`:
 
@@ -119,40 +180,11 @@ there is no more data about it. `CollectorDown` then fires.
 Git ignores `.env`, so the password is never committed. A real mail server must support
 encryption (TLS), otherwise nothing is sent.
 
-### How fast is a fault detected?
-
-`scripts/measure_detection.py` adds 20% packet loss to `lab` at a random moment, waits for
-`HighPacketLoss` to fire, and removes the fault. Results of 10 runs:
-
-| | Seconds from fault to firing |
-|---|---|
-| Median | **37.6** |
-| Minimum | 20.8 |
-| Maximum | 44.4 |
-
-All 10 faults were detected. All runs, in order: 42.1, 33.0, 44.4, 36.7, 39.6, 32.0, 20.8, 37.1,
-38.0, 39.7. In 15 minutes without a fault, no alert fired.
-
-Most of the time goes to losing enough pings to pass 5% of the 1-minute window (about 3 pings,
-each counted as lost after 2 seconds), and the rest is the wait for the next 5-second scrape
-and rule check, plus the 10-second wait that prevents false alarms. Times use the Windows clock,
-because the clock in Docker is slow (see [Known limitations](#known-limitations)).
-
-Run it yourself with Python 3 while the project is running. Ten runs take about 20 minutes:
-
-```
-python scripts/measure_detection.py --runs 10
-python scripts/measure_detection.py --watch-minutes 15    # no fault, count false alarms
-```
-
-The script removes the fault even if it crashes or you press Ctrl+C. A run without an alert
-within 2 minutes counts as "not detected".
-
 ## Collector
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /metrics` | Traffic counters in Prometheus text format |
+| `GET /metrics` | All measurements in Prometheus text format |
 | `GET /health` | Returns `ok` while the collector is running |
 
 ### Metrics
@@ -197,41 +229,24 @@ ICMP sockets, which Docker allows by default.
 ### Tests
 
 The unit tests run whenever the image is built, and a failing test stops the build. They
-need no network.
-
-## Break the network on purpose
-
-`lab` is a small container that exists only to be broken. These commands affect its network
-and nothing else:
-
-```
-docker compose exec lab tc qdisc add dev eth0 root netem delay 100ms      # slow
-docker compose exec lab tc qdisc replace dev eth0 root netem loss 20%     # lossy
-docker compose exec lab tc qdisc del dev eth0 root                        # back to normal
-docker compose stop lab                                                   # unreachable
-docker compose start lab
-```
-
-Restarting the container also removes the fault. The Compose network uses the fixed subnet
-`172.28.5.0/24`, so that `lab` always has the same address.
+need no network. GitHub Actions builds the images and runs the unit tests and the alert rule
+tests on every push.
 
 ## Known limitations
 
-- **The clock in Docker Desktop can run slow.** On the Windows PC used for development, the
-  clock of Docker's Linux VM counted 82.6 seconds in 90.1 real seconds, about 8% too few.
-  Windows itself matched an internet time server. A full restart of Docker Desktop and WSL
-  did not fix it (it was about 10% slow before), and the cause is not known. The collector
-  measures time with that clock, so on this PC:
-  - Pings go out about every 1.1 seconds instead of every second.
-  - Latencies read 8% to 10% too low: a real 20 ms shows as about 18 ms.
-  - Packet loss percentages are not affected, because they compare counts.
-  - Times such as "seconds to detect a fault" must be measured with a clock outside Docker.
-  - The clock is corrected by jumping about 3 seconds forward every 33 seconds, which can make
-    Prometheus skip a rule check. In 2 of the 10 detection runs this cut the 10-second wait to
-    about 5 real seconds, so those alerts fired about 5 seconds early.
-
-  To check your own PC, run `docker compose exec lab cat /proc/uptime` twice, about 60 seconds
-  apart by a real clock. The first number should grow by the same amount.
+- **Only container traffic is measured.** The collector sees the network interfaces of its own
+  container, not your PC's Wi-Fi or Ethernet.
+- **Docker's clock was slow on my Windows PC**, by 8% to 10% (82.6 seconds counted in 90.1 real
+  seconds). Restarting Docker and WSL did not fix it, and I do not know the cause.
+  - Latencies therefore read 8% to 10% too low. Packet loss is not affected.
+  - The clock catches up by jumping about 3 seconds forward every 33 seconds, which can make
+    Prometheus skip a rule check. In 2 of the 10 runs, the alert fired about 5 seconds early.
+  - To check your PC, run `docker compose exec lab cat /proc/uptime` twice, 60 seconds apart. The
+    first number should grow by 60.
+- **p50 and p95 are estimates** from histogram buckets. With a real average of 100.3 ms, p50
+  showed 105 ms.
+- **"Resolved" can be wrong if the collector stops** during an alert, because there is no more data.
+  `CollectorDown` then fires too.
 
 ## License
 

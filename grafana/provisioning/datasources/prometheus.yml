@@ -9,3 +9,7 @@ datasources:
     url: http://prometheus:9090
     isDefault: true
     editable: false
+    jsonData:
+      # Must match scrape_interval in prometheus/prometheus.yml. Grafana uses
+      # it to choose a rate window that always contains enough samples.
+      timeInterval: 5s

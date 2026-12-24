@@ -16,17 +16,22 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.target }} loses {{ $value | humanizePercentage }} of its pings"
+          summary: "Packet loss is above 5%"
+          value: "{{ $value | humanizePercentage }} of pings lost in the last minute"
 
       - alert: TargetUnreachable
         expr: |
           increase(net_telemetry_probe_replies_total[20s]) == 0
           and on (target) net_telemetry_probes_sent_total
         for: 10s
+        # After the target returns, HighPacketLoss still counts the outage for a
+        # minute. Staying active hides it, so one outage sends one email.
+        keep_firing_for: 75s
         labels:
           severity: critical
         annotations:
-          summary: "{{ $labels.target }} has not answered any ping for 20 seconds"
+          summary: "The target does not answer pings"
+          value: "{{ $value }} replies in the last 20 seconds"
 
       - alert: CollectorDown
         expr: up{job="collector"} == 0
@@ -35,3 +40,4 @@ groups:
           severity: critical
         annotations:
           summary: "The collector does not answer, so there is no new data"
+          value: "No answer from {{ $labels.instance }}"

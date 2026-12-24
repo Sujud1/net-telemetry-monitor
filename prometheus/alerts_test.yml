@@ -30,7 +30,7 @@ tests:
         eval_time: 2m
         exp_alerts:
           - exp_labels: {severity: warning, target: lab}
-            exp_annotations: {summary: "lab loses 20% of its pings"}
+            exp_annotations: {summary: "Packet loss is above 5%", value: "20% of pings lost in the last minute"}
       - alertname: TargetUnreachable
         eval_time: 2m
 
@@ -64,7 +64,26 @@ tests:
         eval_time: 2m
         exp_alerts:
           - exp_labels: {severity: critical, target: lab}
-            exp_annotations: {summary: "lab has not answered any ping for 20 seconds"}
+            exp_annotations: {summary: "The target does not answer pings", value: "0 replies in the last 20 seconds"}
+
+  - name: after an outage, loss resolves before unreachable does
+    interval: 5s
+    input_series:
+      # Silent from 1m to 2m
+      - series: net_telemetry_probes_sent_total{target="lab"}
+        values: 0+5x48
+      - series: net_telemetry_probe_replies_total{target="lab"}
+        values: 0+5x12 60x11 65+5x23
+      - series: net_telemetry_probes_lost_total{target="lab"}
+        values: 0x12 5+5x11 60x23
+    promql_expr_test:
+      # Whenever loss fires after the return, unreachable fires too and hides it
+      - expr: >-
+          count_over_time((ALERTS{alertname="HighPacketLoss", alertstate="firing"}
+          unless on (target) ALERTS{alertname="TargetUnreachable", alertstate="firing"})[1m55s:5s])
+        eval_time: 4m
+      - expr: count(ALERTS)
+        eval_time: 4m
 
   - name: a stopped collector alerts, and its old probe results do not
     interval: 5s
@@ -85,7 +104,7 @@ tests:
         eval_time: 1m20s
         exp_alerts:
           - exp_labels: {severity: critical, job: collector, instance: "collector:9200"}
-            exp_annotations: {summary: "The collector does not answer, so there is no new data"}
+            exp_annotations: {summary: "The collector does not answer, so there is no new data", value: "No answer from collector:9200"}
       - alertname: HighPacketLoss
         eval_time: 1m20s
       - alertname: TargetUnreachable

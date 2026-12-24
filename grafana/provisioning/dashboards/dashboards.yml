@@ -1,0 +1,15 @@
+apiVersion: 1
+
+# Loads every dashboard JSON file from the folder below when Grafana starts
+providers:
+  - name: net-telemetry
+    type: file
+    # The files in the repository are the only source: the dashboard cannot be
+    # changed or deleted in the browser
+    allowUiUpdates: false
+    disableDeletion: true
+    # Check the files every 15 seconds. With 10 or less, Grafana waits for file
+    # change events, which do not reach a Linux container from a Windows folder
+    updateIntervalSeconds: 15
+    options:
+      path: /etc/grafana/dashboards

@@ -2,7 +2,7 @@
 
 A network monitoring project. A C++17 collector pings a list of targets and reads interface
 traffic counters from `/proc/net/dev`. Prometheus stores the results and
-checks alert rules, and Grafana shows the results on a dashboard.
+checks alert rules, Alertmanager sends emails, and Grafana shows the results on a dashboard.
 
 > **Important: the collector sees the container's network interfaces, not the Windows
 > host's.** It runs in a Linux container with its own network, so `eth0` is the
@@ -16,9 +16,10 @@ Requires Docker with Docker Compose.
 
 1. Copy `.env.example` to `.env` and set your own Grafana password.
 2. Run `docker compose up -d --build`. The first build downloads about 120 MB of compiler
-   packages, in addition to the Prometheus and Grafana images.
+   packages, in addition to the other images.
 3. Open Grafana at http://localhost:3000 (user `admin`), Prometheus at http://localhost:9090
-   or the raw metrics at http://localhost:9200/metrics.
+   or the raw metrics at http://localhost:9200/metrics. Alert emails arrive in a local test
+   inbox at http://localhost:8025.
 
 Stop it with `docker compose down`.
 
@@ -69,6 +70,46 @@ One lost ping in a minute is only about 2%, so it does not cause an alert. Test 
 ```
 docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/alerts_test.yml
 ```
+
+After changing the rules, run `docker compose restart prometheus`.
+
+### Emails
+
+By default, Alertmanager sends its emails to [Mailpit](https://mailpit.axllent.org), a test inbox
+in Docker. Open it at http://localhost:8025. No account or password is needed, and no email leaves
+your computer. Mailpit keeps emails in memory, so restarting it empties the inbox.
+
+You get one email when an alert fires and one when it is resolved. Each shows the target, the
+problem, the value and the start time. To avoid many emails for one problem:
+
+- Alerts of the same kind are sent together, so an internet outage is one email that lists all
+  targets. If some of them recover earlier, an update is sent.
+- While a target is unreachable, its packet loss alert is hidden.
+- Alertmanager waits 30 seconds for related alerts before the first email, and checks for changes
+  once a minute. The detection times below do not include this wait.
+- While a problem continues, there is one reminder every 24 hours.
+
+To see both emails, add a fault, wait about 90 seconds, remove it, and wait about 2 minutes:
+
+```
+docker compose exec lab tc qdisc add dev eth0 root netem loss 20%
+docker compose exec lab tc qdisc del dev eth0 root
+```
+
+"Start time" is when the alert fired, in UTC, which is later than the start of the fault. If the
+collector stops while another alert is active, that alert is also reported as resolved, because
+there is no more data about it. `CollectorDown` then fires.
+
+**To use a real email address**, set these in `.env`, then run `docker compose up -d`:
+
+| Variable | Meaning |
+|---|---|
+| `SMTP_HOST` | Mail server and port, for example `smtp.example.com:587`. Empty means the test inbox |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Login for the mail server |
+| `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO` | Sender and receiver |
+
+Git ignores `.env`, so the password is never committed. A real mail server must support
+encryption (TLS), otherwise nothing is sent.
 
 ### How fast is a fault detected?
 

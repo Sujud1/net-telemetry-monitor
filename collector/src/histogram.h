@@ -8,10 +8,11 @@
 class Histogram {
 public:
     // Upper bounds in seconds. The small ones suit a container on the same
-    // machine, the large ones a slow internet connection.
-    static constexpr std::array<double, 18> kBounds = {
-        0.00005, 0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025,
-        0.05,    0.075,  0.1,     0.15,   0.25,  0.5,    1.0,   2.0,  5.0};
+    // machine, the large ones a slow internet connection. Keep 0.1 and 0.25:
+    // the dashboard changes color at those values.
+    static constexpr std::array<double, 20> kBounds = {
+        0.00005, 0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05,
+        0.075,   0.1,    0.11,    0.125,  0.15,  0.25,   0.5,   1.0,  2.0,   5.0};
 
     void observe(double seconds);
 

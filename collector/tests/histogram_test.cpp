@@ -1,5 +1,6 @@
 #include "histogram.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -13,6 +14,15 @@ constexpr std::size_t kInfinity = Histogram::kBounds.size();
 void bounds_are_increasing() {
     for (std::size_t i = 1; i < Histogram::kBounds.size(); ++i) {
         CHECK_EQUAL(Histogram::kBounds[i - 1] < Histogram::kBounds[i], true);
+    }
+}
+
+// The dashboard's latency colors change at 100 ms and 250 ms. They are only
+// reliable while both values are bucket bounds.
+void dashboard_thresholds_are_bounds() {
+    for (const double threshold : {0.1, 0.25}) {
+        const auto& bounds = Histogram::kBounds;
+        CHECK_EQUAL(std::count(bounds.begin(), bounds.end(), threshold), 1);
     }
 }
 
@@ -54,6 +64,7 @@ void sum_adds_all_values() {
 
 int main() {
     RUN_TEST(bounds_are_increasing);
+    RUN_TEST(dashboard_thresholds_are_bounds);
     RUN_TEST(value_on_a_bound_belongs_to_that_bucket);
     RUN_TEST(buckets_are_cumulative);
     RUN_TEST(sum_adds_all_values);

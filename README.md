@@ -129,12 +129,12 @@ Restarting the container also removes the fault. The Compose network uses the fi
 ## Known limitations
 
 - **The clock in Docker Desktop can run slow.** On the Windows PC used for development, the
-  clock of Docker's Linux VM counted 81.3 seconds in 90.1 real seconds, about 10% too few.
-  Windows itself matched an internet time server. The cause is not known, and a full restart
-  of Docker Desktop and WSL has not been tested yet. The collector measures time with that
-  clock, so on this PC:
+  clock of Docker's Linux VM counted 82.6 seconds in 90.1 real seconds, about 8% too few.
+  Windows itself matched an internet time server. A full restart of Docker Desktop and WSL
+  did not fix it (it was about 10% slow before), and the cause is not known. The collector
+  measures time with that clock, so on this PC:
   - Pings go out about every 1.1 seconds instead of every second.
-  - Latencies read about 10% too low: a real 20 ms shows as about 18 ms.
+  - Latencies read 8% to 10% too low: a real 20 ms shows as about 18 ms.
   - Packet loss percentages are not affected, because they compare counts.
   - Times such as "seconds to detect a fault" must be measured with a clock outside Docker.
 

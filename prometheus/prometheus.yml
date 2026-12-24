@@ -6,3 +6,8 @@ scrape_configs:
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]
+
+  # The C++ collector. "collector" is the service name in docker-compose.yml
+  - job_name: collector
+    static_configs:
+      - targets: ["collector:9200"]

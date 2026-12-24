@@ -1,4 +1,18 @@
 services:
+  collector:
+    build: ./collector
+    environment:
+      COLLECTOR_PORT: "9200"
+    ports:
+      - "127.0.0.1:9200:9200"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9200/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
   prometheus:
     image: prom/prometheus:v3.17.0
     ports:

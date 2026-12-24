@@ -31,12 +31,9 @@ Open http://localhost:3000/d/net-telemetry. Grafana loads the dashboard from
 `grafana/dashboards/net-telemetry.json`, so there is nothing to set up by hand. To change it,
 edit that file: Grafana picks up the change within about 15 seconds.
 
-<!-- Screenshot: take it while the fault is still active. The median latency tile turns green
-about 10 seconds after the fault is removed. Save it as docs/dashboard.png, then replace this
-comment with:
 ![Dashboard during a fault on the lab target](docs/dashboard.png)
--->
-*Screenshot coming soon.*
+
+*A fault on `lab`: 100 ms of delay and 20% packet loss. The tile shows 34.7% because one minute is only about 50 pings; over the whole fault, loss was 20.3%.*
 
 | Color | Packet loss | Median latency |
 |---|---|---|

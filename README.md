@@ -96,7 +96,15 @@ docker compose exec lab tc qdisc add dev eth0 root netem loss 20%
 docker compose exec lab tc qdisc del dev eth0 root
 ```
 
-"Start time" is when the alert fired, in UTC, which is later than the start of the fault. If the
+![Email for a firing HighPacketLoss alert](docs/email.png)
+
+*The email sent when packet loss on `lab` passed 5%.*
+
+![Mailpit inbox with firing and resolved emails](docs/email-inbox.png)
+
+*The inbox after four test problems: each one sent one FIRING and one RESOLVED email.*
+
+"Fired at" is when the alert fired, in UTC, which is later than the start of the fault. If the
 collector stops while another alert is active, that alert is also reported as resolved, because
 there is no more data about it. `CollectorDown` then fires.
 

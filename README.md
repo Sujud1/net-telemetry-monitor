@@ -1,10 +1,11 @@
 # net-telemetry-monitor
 
-> **Status: in progress.** The collector reports interface traffic. Latency and packet
-> loss probes, the dashboard and alerts are not built yet.
+> **Status: in progress.** The collector reports interface traffic, latency and packet
+> loss. The dashboard and alerts are not built yet.
 
-A network monitoring project. A C++17 collector reads interface traffic counters from
-`/proc/net/dev`, Prometheus stores them, and Grafana will display them.
+A network monitoring project. A C++17 collector pings a list of targets and reads interface
+traffic counters from `/proc/net/dev`. Prometheus stores the results, and Grafana will
+display them.
 
 > **Important: the collector sees the container's network interfaces, not the Windows
 > host's.** It runs in a Linux container with its own network, so `eth0` is the
@@ -31,11 +32,65 @@ Stop it with `docker compose down`.
 | `GET /metrics` | Traffic counters in Prometheus text format |
 | `GET /health` | Returns `ok` while the collector is running |
 
-Bytes, packets, errors and drops are reported for each interface, for example
-`net_telemetry_receive_bytes_total{interface="eth0"}`. The `COLLECTOR_PORT` environment
-variable sets the port (default 9200).
+### Metrics
 
-The parser's unit tests run whenever the image is built, and a failing test stops the build.
+| Metric | Type | Meaning |
+|---|---|---|
+| `net_telemetry_probes_sent_total` | counter | Pings sent |
+| `net_telemetry_probe_replies_total` | counter | Pings answered before the timeout |
+| `net_telemetry_probes_lost_total` | counter | Pings not answered before the timeout |
+| `net_telemetry_probe_rtt_seconds` | histogram | Round-trip time of answered pings |
+| `net_telemetry_{receive,transmit}_{bytes,packets,errors,drops}_total` | counter | Interface traffic |
+
+Probe metrics have a `target` label and traffic metrics have an `interface` label. Useful
+queries:
+
+```
+# Packet loss over the last minute, from 0 to 1
+rate(net_telemetry_probes_lost_total[1m])
+  / (rate(net_telemetry_probes_lost_total[1m]) + rate(net_telemetry_probe_replies_total[1m]))
+
+# Average latency over the last minute, in seconds
+rate(net_telemetry_probe_rtt_seconds_sum[1m]) / rate(net_telemetry_probe_rtt_seconds_count[1m])
+```
+
+A ping that is still waiting is neither answered nor lost. A reply that arrives after the
+timeout is ignored, because that ping was already counted as lost. A ping that cannot be
+sent, for example because there is no route, also counts as lost after the timeout.
+
+### Settings
+
+Set these in `.env`, then run `docker compose up -d`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROBE_TARGETS` | `cloudflare=1.1.1.1,google=8.8.8.8,lab=172.28.5.10` | `name=address` pairs, IPv4 addresses only |
+| `PROBE_INTERVAL_MS` | `1000` | Time between pings to each target (10 to 3600000) |
+| `PROBE_TIMEOUT_MS` | `2000` | How long to wait for a reply (1 to 60000) |
+
+The collector runs as a normal user without any capabilities. It uses Linux's unprivileged
+ICMP sockets, which Docker allows by default.
+
+### Tests
+
+The unit tests run whenever the image is built, and a failing test stops the build. They
+need no network.
+
+## Break the network on purpose
+
+`lab` is a small container that exists only to be broken. These commands affect its network
+and nothing else:
+
+```
+docker compose exec lab tc qdisc add dev eth0 root netem delay 100ms      # slow
+docker compose exec lab tc qdisc replace dev eth0 root netem loss 20%     # lossy
+docker compose exec lab tc qdisc del dev eth0 root                        # back to normal
+docker compose stop lab                                                   # unreachable
+docker compose start lab
+```
+
+Restarting the container also removes the fault. The Compose network uses the fixed subnet
+`172.28.5.0/24`, so that `lab` always has the same address.
 
 ## License
 

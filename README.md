@@ -1,11 +1,11 @@
 # net-telemetry-monitor
 
 > **Status: in progress.** The collector reports interface traffic, latency and packet
-> loss. The dashboard and alerts are not built yet.
+> loss, and Grafana shows them on a dashboard. Alerts are not built yet.
 
 A network monitoring project. A C++17 collector pings a list of targets and reads interface
-traffic counters from `/proc/net/dev`. Prometheus stores the results, and Grafana will
-display them.
+traffic counters from `/proc/net/dev`. Prometheus stores the results, and Grafana
+shows them on a dashboard.
 
 > **Important: the collector sees the container's network interfaces, not the Windows
 > host's.** It runs in a Linux container with its own network, so `eth0` is the
@@ -24,6 +24,36 @@ Requires Docker with Docker Compose.
    or the raw metrics at http://localhost:9200/metrics.
 
 Stop it with `docker compose down`.
+
+## Dashboard
+
+Open http://localhost:3000/d/net-telemetry. Grafana loads the dashboard from
+`grafana/dashboards/net-telemetry.json`, so there is nothing to set up by hand. To change it,
+edit that file: Grafana picks up the change within about 15 seconds.
+
+<!-- Screenshot: save it as docs/dashboard.png, then replace this comment with:
+![Dashboard during a fault on the lab target](docs/dashboard.png)
+-->
+*Screenshot coming soon.*
+
+| Color | Packet loss | Median latency |
+|---|---|---|
+| Green | below 1% | below 100 ms |
+| Yellow | 1% to 5% | 100 ms to 250 ms |
+| Red | 5% or more | 250 ms or more, or no reply |
+
+Gray means **no data**, for example because the collector is stopped.
+
+How to read it:
+
+- **Reachable** and **median latency** cover the last 20 seconds, and **packet loss** covers
+  the last minute. A stopped target therefore turns DOWN after about 20 seconds.
+- With one ping per second, a minute has about 60 pings, so a single lost ping already shows
+  as almost 2%.
+- p50 and p95 are estimates. A histogram only stores how many pings fell into each bucket, so
+  a real latency of 101 ms can show as 125 ms, the middle of the 100 to 150 ms bucket.
+- The windows suit the default 1-second ping interval. If you raise `PROBE_INTERVAL_MS` to
+  several seconds or more, make the `[20s]` and `[1m]` windows in the JSON file longer too.
 
 ## Collector
 

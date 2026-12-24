@@ -18,13 +18,17 @@ add_library(probe_logic STATIC
 )
 target_include_directories(probe_logic PUBLIC src)
 
+find_package(Threads REQUIRED)
 add_executable(collector
     src/main.cpp
+    src/config.cpp
     src/file_reader.cpp
     src/http_server.cpp
+    src/icmp_socket.cpp
     src/metrics.cpp
+    src/prober.cpp
 )
-target_link_libraries(collector PRIVATE net_dev_parser)
+target_link_libraries(collector PRIVATE net_dev_parser probe_logic Threads::Threads)
 
 enable_testing()
 function(add_unit_test name library)

@@ -4,6 +4,8 @@
 #include <functional>
 #include <string>
 
+#include "file_descriptor.h"
+
 struct HttpResponse {
     int status = 200;
     std::string content_type = "text/plain; charset=utf-8";
@@ -12,20 +14,6 @@ struct HttpResponse {
 
 // Receives the request path and returns the response.
 using HttpHandler = std::function<HttpResponse(const std::string& path)>;
-
-// Owns a file descriptor and closes it when it goes out of scope.
-class FileDescriptor {
-public:
-    explicit FileDescriptor(int fd) : fd_(fd) {}
-    ~FileDescriptor();
-    FileDescriptor(const FileDescriptor&) = delete;
-    FileDescriptor& operator=(const FileDescriptor&) = delete;
-
-    int get() const { return fd_; }
-
-private:
-    int fd_;
-};
 
 // A minimal HTTP server that supports GET only and handles one connection at
 // a time. That is enough for Prometheus and a health check.

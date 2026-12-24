@@ -4,6 +4,8 @@
 #include <vector>
 
 #include "net_dev_parser.h"
+#include "prober.h"
 
-// Formats the counters in the Prometheus text exposition format.
-std::string format_metrics(const std::vector<InterfaceStats>& interfaces);
+// Both functions return text in the Prometheus exposition format.
+std::string format_interface_metrics(const std::vector<InterfaceStats>& interfaces);
+std::string format_probe_metrics(const std::vector<TargetStats>& targets);

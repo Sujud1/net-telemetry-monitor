@@ -1,0 +1,26 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Create the settings file
+        run: cp .env.example .env
+
+      # The unit tests run inside this build, and a failing test stops it
+      - name: Build the images and run the C++ unit tests
+        run: docker compose --progress plain build
+
+      - name: Check the Prometheus configuration
+        run: docker compose run --rm --no-deps -T --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
+
+      - name: Test the alert rules
+        run: docker compose run --rm --no-deps -T --entrypoint promtool prometheus test rules /etc/prometheus/alerts_test.yml

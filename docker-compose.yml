@@ -3,6 +3,10 @@ services:
     build: ./collector
     environment:
       COLLECTOR_PORT: "9200"
+      # Each setting can be overridden in .env
+      PROBE_TARGETS: ${PROBE_TARGETS:-cloudflare=1.1.1.1,google=8.8.8.8,lab=172.28.5.10}
+      PROBE_INTERVAL_MS: ${PROBE_INTERVAL_MS:-1000}
+      PROBE_TIMEOUT_MS: ${PROBE_TIMEOUT_MS:-2000}
     ports:
       - "127.0.0.1:9200:9200"
     healthcheck:
@@ -11,6 +15,18 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
+    restart: unless-stopped
+
+  # A target that we break on purpose
+  lab:
+    build: ./lab
+    init: true
+    cap_drop: [ALL]
+    # Lets "tc" change the network of this container only
+    cap_add: [NET_ADMIN]
+    networks:
+      default:
+        ipv4_address: 172.28.5.10
     restart: unless-stopped
 
   prometheus:
@@ -34,6 +50,15 @@ services:
     depends_on:
       - prometheus
     restart: unless-stopped
+
+networks:
+  default:
+    ipam:
+      config:
+        # Automatic addresses come from the upper half, so none of them can
+        # take the lab's fixed address
+        - subnet: 172.28.5.0/24
+          ip_range: 172.28.5.128/25
 
 volumes:
   prometheus-data:

@@ -1,5 +1,10 @@
 global:
   scrape_interval: 5s
+  # How often the alert rules are checked
+  evaluation_interval: 5s
+
+rule_files:
+  - alerts.yml
 
 scrape_configs:
   # Prometheus collects its own metrics

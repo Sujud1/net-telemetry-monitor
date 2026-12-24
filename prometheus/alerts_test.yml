@@ -1,0 +1,92 @@
+# Unit tests for alerts.yml. The README shows how to run them.
+# "0+5x24" means: start at 0 and add 5 at every scrape, 24 times.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 5s
+
+tests:
+  - name: 20% loss goes from inactive to pending to firing
+    interval: 5s
+    input_series:
+      # Healthy until 1m, then one of five pings is lost
+      - series: net_telemetry_probes_sent_total{target="lab"}
+        values: 0+5x24
+      - series: net_telemetry_probe_replies_total{target="lab"}
+        values: 0+5x12 64+4x11
+      - series: net_telemetry_probes_lost_total{target="lab"}
+        values: 0x12 1+1x11
+    promql_expr_test:
+      # Over 5% after three lost pings, but still pending
+      - expr: count by (alertstate) (ALERTS{alertname="HighPacketLoss"})
+        eval_time: 1m20s
+        exp_samples:
+          - labels: '{alertstate="pending"}'
+            value: 1
+    alert_rule_test:
+      - alertname: HighPacketLoss
+        eval_time: 1m
+      - alertname: HighPacketLoss
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {severity: warning, target: lab}
+            exp_annotations: {summary: "lab loses 20% of its pings"}
+      - alertname: TargetUnreachable
+        eval_time: 2m
+
+  - name: one lost ping does not alert
+    interval: 5s
+    input_series:
+      - series: net_telemetry_probes_sent_total{target="lab"}
+        values: 0+5x36
+      - series: net_telemetry_probe_replies_total{target="lab"}
+        values: 0+5x12 64+5x23
+      - series: net_telemetry_probes_lost_total{target="lab"}
+        values: 0x12 1x23
+    promql_expr_test:
+      # Never even pending
+      - expr: count_over_time(ALERTS[3m])
+        eval_time: 3m
+
+  - name: a silent target is unreachable
+    interval: 5s
+    input_series:
+      - series: net_telemetry_probes_sent_total{target="lab"}
+        values: 0+5x24
+      - series: net_telemetry_probe_replies_total{target="lab"}
+        values: 0+5x12 60x11
+      - series: net_telemetry_probes_lost_total{target="lab"}
+        values: 0x12 5+5x11
+    alert_rule_test:
+      - alertname: TargetUnreachable
+        eval_time: 1m
+      - alertname: TargetUnreachable
+        eval_time: 2m
+        exp_alerts:
+          - exp_labels: {severity: critical, target: lab}
+            exp_annotations: {summary: "lab has not answered any ping for 20 seconds"}
+
+  - name: a stopped collector alerts, and its old probe results do not
+    interval: 5s
+    input_series:
+      - series: up{job="collector", instance="collector:9200"}
+        values: 1x12 0x11
+      # The numbers disappear ("stale") while loss is at 20%
+      - series: net_telemetry_probes_sent_total{target="lab"}
+        values: 0+5x12 stale
+      - series: net_telemetry_probe_replies_total{target="lab"}
+        values: 0+4x12 stale
+      - series: net_telemetry_probes_lost_total{target="lab"}
+        values: 0+1x12 stale
+    alert_rule_test:
+      - alertname: CollectorDown
+        eval_time: 1m
+      - alertname: CollectorDown
+        eval_time: 1m20s
+        exp_alerts:
+          - exp_labels: {severity: critical, job: collector, instance: "collector:9200"}
+            exp_annotations: {summary: "The collector does not answer, so there is no new data"}
+      - alertname: HighPacketLoss
+        eval_time: 1m20s
+      - alertname: TargetUnreachable
+        eval_time: 1m20s

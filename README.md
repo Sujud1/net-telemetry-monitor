@@ -1,11 +1,8 @@
 # net-telemetry-monitor
 
-> **Status: in progress.** The collector reports interface traffic, latency and packet
-> loss, and Grafana shows them on a dashboard. Alerts are not built yet.
-
 A network monitoring project. A C++17 collector pings a list of targets and reads interface
-traffic counters from `/proc/net/dev`. Prometheus stores the results, and Grafana
-shows them on a dashboard.
+traffic counters from `/proc/net/dev`. Prometheus stores the results and
+checks alert rules, and Grafana shows the results on a dashboard.
 
 > **Important: the collector sees the container's network interfaces, not the Windows
 > host's.** It runs in a Linux container with its own network, so `eth0` is the
@@ -55,6 +52,52 @@ How to read it:
   100.3 ms and p50 showed 105 ms, the middle of the 100 to 110 ms bucket.
 - The windows suit the default 1-second ping interval. If you raise `PROBE_INTERVAL_MS` to
   several seconds or more, make the `[20s]` and `[1m]` windows in the JSON file longer too.
+
+## Alerts
+
+Prometheus checks the rules in `prometheus/alerts.yml` every 5 seconds. See their state at
+http://localhost:9090/alerts.
+
+| Alert | Fires when this lasts 10 seconds |
+|---|---|
+| `HighPacketLoss` | A target lost more than 5% of its pings over the last minute |
+| `TargetUnreachable` | A target answered no ping in the last 20 seconds |
+| `CollectorDown` | Prometheus cannot read the collector |
+
+One lost ping in a minute is only about 2%, so it does not cause an alert. Test the rules with:
+
+```
+docker compose run --rm --no-deps --entrypoint promtool prometheus test rules /etc/prometheus/alerts_test.yml
+```
+
+### How fast is a fault detected?
+
+`scripts/measure_detection.py` adds 20% packet loss to `lab` at a random moment, waits for
+`HighPacketLoss` to fire, and removes the fault. Results of 10 runs:
+
+| | Seconds from fault to firing |
+|---|---|
+| Median | **37.6** |
+| Minimum | 20.8 |
+| Maximum | 44.4 |
+
+All 10 faults were detected. All runs, in order: 42.1, 33.0, 44.4, 36.7, 39.6, 32.0, 20.8, 37.1,
+38.0, 39.7. In 15 minutes without a fault, no alert fired.
+
+Most of the time goes to losing enough pings to pass 5% of the 1-minute window (about 3 pings,
+each counted as lost after 2 seconds), and the rest is the wait for the next 5-second scrape
+and rule check, plus the 10-second wait that prevents false alarms. Times use the Windows clock,
+because the clock in Docker is slow (see [Known limitations](#known-limitations)).
+
+Run it yourself with Python 3 while the project is running. Ten runs take about 20 minutes:
+
+```
+python scripts/measure_detection.py --runs 10
+python scripts/measure_detection.py --watch-minutes 15    # no fault, count false alarms
+```
+
+The script removes the fault even if it crashes or you press Ctrl+C. A run without an alert
+within 2 minutes counts as "not detected".
 
 ## Collector
 

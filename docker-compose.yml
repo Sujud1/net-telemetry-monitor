@@ -36,6 +36,36 @@ services:
     volumes:
       - ./prometheus:/etc/prometheus:ro
       - prometheus-data:/prometheus
+    depends_on:
+      - alertmanager
+    restart: unless-stopped
+
+  # Sends the emails. Without SMTP_HOST in .env, they go to mailpit
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    entrypoint: ["sh", "/etc/alertmanager/start.sh"]
+    environment:
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager
+    tmpfs:
+      - /tmp
+    depends_on:
+      - mailpit
+    restart: unless-stopped
+
+  # A test inbox. It keeps emails in memory and never sends them anywhere
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
   grafana:
@@ -64,4 +94,5 @@ networks:
 
 volumes:
   prometheus-data:
+  alertmanager-data:
   grafana-data:

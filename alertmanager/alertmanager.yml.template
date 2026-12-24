@@ -1,0 +1,39 @@
+# start.sh replaces the @NAMES@ with the settings from .env
+global:
+  smtp_smarthost: '@HOST@'
+  smtp_from: '@FROM@'
+  smtp_auth_username: '@USERNAME@'
+  smtp_auth_password_file: /tmp/smtp_password
+  smtp_require_tls: @REQUIRE_TLS@
+
+templates:
+  - /etc/alertmanager/email.tmpl
+
+route:
+  receiver: email
+  # One email per kind of problem, listing all its targets. An internet outage
+  # is then one email, not one per target.
+  group_by: [alertname]
+  # Collect related alerts before the first email. Long enough for
+  # TargetUnreachable to arrive and hide HighPacketLoss.
+  group_wait: 30s
+  # How often a group is checked for changes, such as "resolved"
+  group_interval: 1m
+  # Reminder while a problem continues
+  repeat_interval: 24h
+
+inhibit_rules:
+  # A silent target also has 100% loss. That is one problem, not two.
+  - source_matchers: [alertname = TargetUnreachable]
+    target_matchers: [alertname = HighPacketLoss]
+    equal: [target]
+
+receivers:
+  - name: email
+    email_configs:
+      - to: '@TO@'
+        send_resolved: true
+        headers:
+          Subject: '{{ template "subject" . }}'
+        text: '{{ template "text" . }}'
+        html: '{{ template "html" . }}'

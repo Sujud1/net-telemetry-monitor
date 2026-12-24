@@ -1,0 +1,33 @@
+{{ define "target" }}{{ or .Labels.target .Labels.job }}{{ end }}
+
+{{ define "subject" -}}
+[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}:
+{{- if .Alerts.Firing }}{{ range .Alerts.Firing }} {{ template "target" . }}{{ end }}
+{{- else }}{{ range .Alerts.Resolved }} {{ template "target" . }}{{ end }}{{ end }}
+{{- end }}
+
+{{ define "text" }}{{ range .Alerts }}{{ .Status | toUpper }}
+Target:      {{ template "target" . }}
+Problem:     {{ .Annotations.summary }}
+{{ if eq .Status "firing" }}Value:       {{ else }}Last value:  {{ end }}{{ .Annotations.value }}
+Fired at:    {{ .StartsAt.UTC.Format "2006-01-02 15:04:05" }} UTC
+{{ if eq .Status "resolved" }}Resolved at: {{ .EndsAt.UTC.Format "2006-01-02 15:04:05" }} UTC
+{{ end }}
+{{ end }}Dashboard: http://localhost:3000/d/net-telemetry
+{{ end }}
+
+{{ define "html" }}<!DOCTYPE html>
+<html><body style="font-family: Arial, sans-serif; color: #1f2328">
+{{ range .Alerts }}{{ $firing := eq .Status "firing" }}
+<h2 style="color: {{ if $firing }}#c4162a{{ else }}#1a7f37{{ end }}">{{ .Status | toUpper }}: {{ .Labels.alertname }}</h2>
+<table cellpadding="6" style="border-collapse: collapse">
+<tr><td><b>Target</b></td><td>{{ template "target" . }}</td></tr>
+<tr><td><b>Problem</b></td><td>{{ .Annotations.summary }}</td></tr>
+<tr><td><b>{{ if $firing }}Value{{ else }}Last value{{ end }}</b></td><td>{{ .Annotations.value }}</td></tr>
+<tr><td><b>Fired at</b></td><td>{{ .StartsAt.UTC.Format "2006-01-02 15:04:05" }} UTC</td></tr>
+{{ if not $firing }}<tr><td><b>Resolved at</b></td><td>{{ .EndsAt.UTC.Format "2006-01-02 15:04:05" }} UTC</td></tr>
+{{ end }}</table>
+{{ end }}
+<p><a href="http://localhost:3000/d/net-telemetry">Open the dashboard</a></p>
+</body></html>
+{{ end }}

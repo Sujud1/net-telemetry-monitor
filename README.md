@@ -31,7 +31,9 @@ Open http://localhost:3000/d/net-telemetry. Grafana loads the dashboard from
 `grafana/dashboards/net-telemetry.json`, so there is nothing to set up by hand. To change it,
 edit that file: Grafana picks up the change within about 15 seconds.
 
-<!-- Screenshot: save it as docs/dashboard.png, then replace this comment with:
+<!-- Screenshot: take it while the fault is still active. The median latency tile turns green
+about 10 seconds after the fault is removed. Save it as docs/dashboard.png, then replace this
+comment with:
 ![Dashboard during a fault on the lab target](docs/dashboard.png)
 -->
 *Screenshot coming soon.*
@@ -51,7 +53,9 @@ How to read it:
 - With one ping per second, a minute has about 60 pings, so a single lost ping already shows
   as almost 2%.
 - p50 and p95 are estimates. A histogram only stores how many pings fell into each bucket, so
-  a real latency of 101 ms can show as 125 ms, the middle of the 100 to 150 ms bucket.
+  the value is a guess inside the right bucket. The bucket edges around the color limits are
+  75, 100, 110, 125, 150 and 250 ms. With a 100 ms delay on `lab`, the real average was
+  100.3 ms and p50 showed 105 ms, the middle of the 100 to 110 ms bucket.
 - The windows suit the default 1-second ping interval. If you raise `PROBE_INTERVAL_MS` to
   several seconds or more, make the `[20s]` and `[1m]` windows in the JSON file longer too.
 

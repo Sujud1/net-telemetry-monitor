@@ -235,6 +235,21 @@ The unit tests run whenever the image is built, and a failing test stops the bui
 need no network. GitHub Actions builds the images and runs the unit tests and the alert rule
 tests on every push.
 
+There are 31 unit test cases. They run **38% of the collector's lines** (189 of 492), measured
+with gcovr. Files without tests are included and count as 0%.
+
+| Part of the collector | Line coverage |
+|---|---|
+| Parsing, probe tracking, histogram, target list, metrics output | 94% to 100% per file |
+| Settings, HTTP server, ICMP sockets, probe thread, file reading, `main` | 0% |
+
+The second group talks to the network or the operating system, or reads the environment, and has
+no unit tests yet. The [fault runs](#measured-results) use the complete program, but they do not
+count toward this number.
+
+To build with coverage flags, set `-DENABLE_COVERAGE=ON`. The `coverage` job in
+[`ci.yml`](.github/workflows/ci.yml) shows all the commands.
+
 ## Known limitations
 
 - **Only container traffic is measured.** The collector sees the network interfaces of its own

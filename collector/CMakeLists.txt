@@ -26,6 +26,9 @@ add_library(probe_logic STATIC
 )
 target_include_directories(probe_logic PUBLIC src)
 
+add_library(metrics STATIC src/metrics.cpp)
+target_link_libraries(metrics PUBLIC net_dev_parser probe_logic)
+
 find_package(Threads REQUIRED)
 add_executable(collector
     src/main.cpp
@@ -33,10 +36,9 @@ add_executable(collector
     src/file_reader.cpp
     src/http_server.cpp
     src/icmp_socket.cpp
-    src/metrics.cpp
     src/prober.cpp
 )
-target_link_libraries(collector PRIVATE net_dev_parser probe_logic Threads::Threads)
+target_link_libraries(collector PRIVATE metrics net_dev_parser probe_logic Threads::Threads)
 
 enable_testing()
 function(add_unit_test name library)
@@ -47,5 +49,6 @@ endfunction()
 
 add_unit_test(net_dev_parser net_dev_parser)
 add_unit_test(histogram probe_logic)
+add_unit_test(metrics metrics)
 add_unit_test(probe_tracker probe_logic)
 add_unit_test(targets probe_logic)

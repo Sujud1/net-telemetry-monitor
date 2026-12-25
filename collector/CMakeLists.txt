@@ -6,6 +6,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 add_compile_options(-Wall -Wextra)
 
+# Counts which lines the tests run. Off by default, so the normal build does
+# not change. Without optimization, every line keeps its own count.
+option(ENABLE_COVERAGE "Build with coverage flags for gcovr" OFF)
+if(ENABLE_COVERAGE)
+    add_compile_options(--coverage -O0)
+    add_link_options(--coverage)
+endif()
+
 # Pure logic without file, network or clock access, so the tests can control
 # every input.
 add_library(net_dev_parser STATIC src/net_dev_parser.cpp)
